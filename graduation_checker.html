@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>卒業要件チェッカー (電子・量子工学)</title>
+    <style>
+        :root {
+            --primary-color: #2563eb;
+            --success-color: #16a34a;
+            --warning-color: #ca8a04;
+            --error-color: #dc2626;
+            --bg-color: #f8fafc;
+            --card-bg: #ffffff;
+            --text-main: #1e293b;
+            --text-sub: #64748b;
+        }
+
+        body {
+            font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            padding: 20px;
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+
+        h1 {
+            color: var(--text-main);
+            margin-bottom: 0.5rem;
+        }
+
+        .description {
+            color: var(--text-sub);
+        }
+
+        .card {
+            background: var(--card-bg);
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            padding: 2rem;
+            margin-bottom: 1.5rem;
+        }
+
+        textarea {
+            width: 100%;
+            height: 150px;
+            padding: 1rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-family: monospace;
+            margin-bottom: 1rem;
+            box-sizing: border-box;
+        }
+
+        button {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background 0.2s;
+            width: 100%;
+        }
+
+        button:hover {
+            background-color: #1d4ed8;
+        }
+
+        .result-section {
+            display: none;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-weight: bold;
+            font-size: 0.875rem;
+        }
+
+        .status-pass {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .status-fail {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 1rem;
+        }
+
+        th,
+        td {
+            text-align: left;
+            padding: 0.75rem;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        th {
+            background-color: #f1f5f9;
+            font-weight: 600;
+        }
+
+        .missing-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            color: var(--error-color);
+            font-size: 0.9em;
+        }
+
+        .missing-list li::before {
+            content: "⚠ ";
+        }
+
+        .progress-bar-bg {
+            background-color: #e2e8f0;
+            border-radius: 9999px;
+            height: 8px;
+            width: 100%;
+            margin-top: 6px;
+        }
+
+        .progress-bar-fill {
+            background-color: var(--primary-color);
+            height: 100%;
+            border-radius: 9999px;
+            transition: width 0.3s;
+        }
+
+        .progress-good {
+            background-color: var(--success-color);
+        }
+
+        .progress-bad {
+            background-color: var(--error-color);
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+        <header>
+            <h1>🎓 卒業要件チェッカー</h1>
+            <p class="description">Twins等のCSVデータを貼り付けてください</p>
+        </header>
+
+        <div class="card">
+            <h3>1. データの入力</h3>
+            <p style="font-size: 0.9em; color: var(--text-sub); margin-bottom: 0.5rem;">
+                ※ CSV形式（カンマ区切り）推奨。ヘッダー行に「科目番号」「科目名」「単位数」「判定」が含まれている必要があります。<br>
+                ※ 「判定」列が「合」または「認定」の科目のみ集計します。<br>
+                ※ 文字化けする場合はエンコーディングを切り替えてください。
+            </p>
+
+            <div style="margin-bottom: 1rem; display: flex; gap: 1rem; align-items: center;">
+                <input type="file" id="fileInput" accept=".csv,.txt"
+                    style="flex-grow: 1; padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 6px;">
+                <select id="encodingSelect" style="padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 6px;">
+                    <option value="UTF-8">UTF-8</option>
+                    <option value="Shift_JIS">Shift_JIS (Excel等)</option>
+                </select>
+            </div>
+
+            <button onclick="handleFileUpload()">判定する</button>
+        </div>
+
+        <div id="resultArea" class="result-section">
+            <div class="card">
+                <h2 style="margin-top:0;">判定結果</h2>
+                <div id="overallStatus" style="font-size: 1.25rem; font-weight: bold; margin-bottom: 1rem;"></div>
+
+                <h3>① 卒業研究 着手要件と総単位</h3>
+                <table id="researchTable">
+                    <tbody>
+                    </tbody>
+                </table>
+
+                <h3>② 単位充足状況内訳</h3>
+                <table id="creditsTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 25%;">区分</th>
+                            <th style="width: 15%;">必要</th>
+                            <th style="width: 15%;">取得</th>
+                            <th style="width: 45%;">詳細 / 不足科目</th>
+                        </tr>
+                    </thead>
+                    <tbody id="creditsBody"></tbody>
+                </table>
+
+                <details style="margin-top: 2rem; border: 1px solid #e2e8f0; border-radius: 6px; padding: 1rem;">
+                    <summary style="cursor: pointer; font-weight: bold; color: var(--text-sub);">▼ 読み込んだ科目一覧を表示
+                    </summary>
+                    <div style="margin-top: 1rem; overflow-x: auto;">
+                        <table style="width: 100%; font-size: 0.9em;">
+                            <thead>
+                                <tr>
+                                    <th>科目番号</th>
+                                    <th>科目名</th>
+                                    <th>単位</th>
+                                    <th>判定区分</th>
+                                </tr>
+                            </thead>
+                            <tbody id="parsedListBody"></tbody>
+                        </table>
+                    </div>
+                </details>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // グローバルエラーハンドラ
+        window.onerror = function (message, source, lineno, colno, error) {
+            alert("エラーが発生しました: " + message);
+        };
+
+        // --- 定義: 必修科目リスト (名称一致用) ---
+        // ユーザー指定の必修66単位の詳細を全て網羅するのは困難（科目名完全一致が必要）だが、
+        // 主要な科目を定義し、それ以外も含めて「66」に達しているかで判定するロジックにする。
+
+        // 専門(13)
+        const SPECIALIZED_REQUIRED = [
+            "基礎実験学", "電子・量子工学専攻実験A", "電子・量子工学専攻実験B", "卒業研究A", "卒業研究B"
+        ];
+        // 専門基礎(40)
+        const BASIC_REQUIRED = [
+            "応用理工学概論",
+            "数学リテラシー1", "数学リテラシー2",
+            "微積分1", "微積分2", "微積分3",
+            "線形代数1", "線形代数2", "線形代数3",
+            "力学1", "力学2", "力学3",
+            "電磁気学1", "電磁気学2", "電磁気学3",
+            "化学1", "化学2", "化学3",
+            "熱力学",
+            "解析学A", "解析学B", "解析学C",
+            "線形代数A", "線形代数B",
+            "力学A",
+            "電磁気学A", "電磁気学B", "電磁気学C",
+            "化学A", "化学B",
+            "応用理工物理学実験",
+            "応用理工化学実験",
+            "専門英語1", "専門英語2", "専門英語3"
+        ];
+
+        // --- 設定: カテゴリごとの要件 ---
+        const REQ_RULES = [
+            { id: 'FF35', label: '選択: FF35~', min: 12, max: 16, type: 'prefix', prefixes: ['FF35'] },
+            { id: 'FF16_36', label: '選択: FF16/36~', min: 23, max: 27, type: 'prefix', prefixes: ['FF16', 'FF36'] },
+            { id: 'SPECIFIC', label: '選択: 実習/特論等', min: 0, max: 4, type: 'specific' },
+            { id: 'FF15', label: '選択: FF15~', min: 6, max: 9, type: 'prefix', prefixes: ['FF15'] },
+            { id: 'FOUNDATION', label: '学士基盤科目', min: 1, max: 1, type: 'foundation' },
+            { id: 'COMMON_ELECTIVE', label: '共通科目(選択)', min: 0, max: 4, type: 'common_elective' },
+            { id: 'OTHER', label: '選択: 他学群等', min: 12, max: 16, type: 'other' }
+        ];
+
+        function handleFileUpload() {
+            try {
+                const fileInput = document.getElementById('fileInput');
+                const encoding = document.getElementById('encodingSelect').value;
+
+                if (fileInput.files.length === 0) {
+                    alert("ファイルを選択してください。");
+                    return;
+                }
+
+                const file = fileInput.files[0];
+                const reader = new FileReader();
+
+                reader.onload = function (e) {
+                    try {
+                        const text = e.target.result;
+                        checkGraduation(text);
+                    } catch (err) {
+                        alert("処理中にエラーが発生しました: " + err.message);
+                        console.error(err);
+                    }
+                };
+
+                reader.onerror = function () {
+                    alert("ファイルの読み込みに失敗しました。");
+                };
+
+                reader.readAsText(file, encoding);
+            } catch (err) {
+                alert("起動時にエラーが発生しました: " + err.message);
+                console.error(err);
+            }
+        }
+
+        function checkGraduation(input) {
+            if (!input.trim()) {
+                alert("データが空です。");
+                return;
+            }
+
+            const courses = parseCSV(input);
+            if (courses.length === 0) {
+                alert("有効なデータが見つかりませんでした。ヘッダー（科目名、単位数、判定）を確認してください。");
+                return;
+            }
+
+            const result = evaluateCourses(courses);
+            renderResult(result);
+        }
+
+        function parseCSV(text) {
+            const lines = text.trim().split('\n');
+            if (lines.length < 2) return [];
+
+            // ヘッダー行の取得
+            const headerRow = lines[0].trim();
+            let headers = [];
+            // 簡易パース: 引用符で囲まれたカンマを無視する正規表現スプリット
+            const headerMatch = headerRow.match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g);
+            if (headerMatch) {
+                headers = headerMatch.map(h => h.replace(/^"|"$/g, '').trim());
+            } else {
+                headers = headerRow.split(/[,\t]+/).map(h => h.trim().replace(/^"|"$/g, ''));
+            }
+
+            // カラムインデックスの特定
+            const cleanHeaders = headers;
+
+            const nameIdx = cleanHeaders.findIndex(h => h.includes('科目名'));
+            const codeIdx = cleanHeaders.findIndex(h => h.includes('科目番号'));
+            let creditIdx = cleanHeaders.findIndex(h => h.includes('単位'));
+
+            // ユーザー要望: 判定区分ではなく「総合評価」を優先
+            // 「判定」がある場合でも「総合評価」があればそちらを使いたい
+            let gradeIdx = cleanHeaders.findIndex(h => h.includes('総合評価'));
+            if (gradeIdx === -1) {
+                gradeIdx = cleanHeaders.findIndex(h => h.includes('判定'));
+            }
+
+            // Fallback for user data
+            if (gradeIdx === -1) {
+                if (cleanHeaders.length > 7) gradeIdx = 7; // User's CSV index 7 logic
+            }
+
+            // 単位数フォールバック
+            if (creditIdx === -1) {
+                if (cleanHeaders.length > 4) creditIdx = 4;
+            }
+
+            if (nameIdx === -1 || creditIdx === -1) {
+                alert("CSVヘッダーに「科目名」「単位」が含まれている必要があります。");
+                console.error("Headers found:", cleanHeaders);
+                return [];
+            }
+
+            const parsed = [];
+            for (let i = 1; i < lines.length; i++) {
+                let row = lines[i].trim();
+                // 空行スキップ
+                if (!row) continue;
+
+                // 全角英数字を半角に変換
+                row = row.replace(/[Ａ-Ｚａ-ｚ０-９]/g, function (s) {
+                    return String.fromCharCode(s.charCodeAt(0) - 0xFEE0);
+                });
+
+                // カンマ区切りパース (引用符対応)
+                const cols = row.match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g);
+
+                let cleanCols = [];
+                if (cols) {
+                    cleanCols = cols.map(c => c.trim().replace(/^"|"$/g, '').replace(/,$/, ''));
+                } else {
+                    // fallback
+                    cleanCols = row.split(/[,\t]+/).map(c => c.trim().replace(/^"|"$/g, ''));
+                }
+
+                if (cleanCols.length < cleanHeaders.length) continue;
+
+                // 判定
+                if (gradeIdx !== -1) {
+                    const grade = cleanCols[gradeIdx].trim();
+                    if (!grade) continue;
+
+                    // 許可リスト (履修中は除外しない変更)
+                    const validGrades = ['合', '認定', 'A+', 'A', 'B', 'C', 'P', '履修中'];
+                    // D評価は除外
+                    if (!validGrades.includes(grade)) {
+                        continue;
+                    }
+
+                    parsed.push({
+                        code: codeIdx !== -1 ? cleanCols[codeIdx] : "",
+                        name: nameIdx !== -1 ? cleanCols[nameIdx] : "",
+                        credit: parseFloat(cleanCols[creditIdx]) || 0,
+                        grade: grade
+                    });
+                } else {
+                    // 全取り込み
+                    parsed.push({
+                        code: codeIdx !== -1 ? cleanCols[codeIdx] : "",
+                        name: nameIdx !== -1 ? cleanCols[nameIdx] : "",
+                        credit: parseFloat(cleanCols[creditIdx]) || 0
+                    });
+                }
+            }
+            return parsed;
+        }
+
+        function evaluateCourses(rawCourses) {
+            // 0. 重復除外 (科目名でユニーク化、成績が良いものを優先)
+            // 成績の優先度定義 (履修中は低優先)
+            const gradeRank = { 'A+': 5, 'A': 4, 'B': 3, 'C': 2, 'P': 1, '合': 1, '認定': 1, '履修中': 0 };
+
+            const uniqueMap = new Map();
+            rawCourses.forEach(c => {
+                // 科目名の正規化（全角半角スペース除去程度）
+                const normName = c.name.replace(/[ 　]/g, '');
+                if (!uniqueMap.has(normName)) {
+                    uniqueMap.set(normName, c);
+                } else {
+                    const existing = uniqueMap.get(normName);
+                    const currentRank = gradeRank[c.grade] || 0;
+                    const existingRank = gradeRank[existing.grade] || 0;
+                    if (currentRank > existingRank) {
+                        uniqueMap.set(normName, c);
+                    }
+                }
+            });
+            const courses = Array.from(uniqueMap.values());
+
+            let totalCredits = 0;
+            let takenCompulsoryCredits = 0; // 必修合計カウント
+
+            // バケット初期化 (構造変更: raw配列を追加)
+            // バケット初期化 (構造変更: raw配列を追加)
+            const buckets = {
+                'FF35': { credits: 0, courses: [], raw: [] },
+                'FF16_36': { credits: 0, courses: [], raw: [] },
+                'SPECIFIC': { credits: 0, courses: [], raw: [] },
+                'FF15': { credits: 0, courses: [], raw: [] },
+                'FOUNDATION': { credits: 0, courses: [], raw: [] },
+                'COMMON_ELECTIVE': { credits: 0, courses: [], raw: [] },
+                'OTHER': { credits: 0, courses: [], raw: [] },
+                'COMMON': { credits: 0, courses: [], raw: [] }, // 共通科目用バケット追加
+                'COMPULSORY': { credits: 0, courses: [], raw: [] }
+            };
+
+            // 未履修必修科目リスト追跡用
+            let missingSpecialized = [...SPECIALIZED_REQUIRED];
+            let missingBasic = [...BASIC_REQUIRED];
+
+            const researchReq = {
+                expA: false,
+                expB: false
+            };
+
+            // 共通科目・学士基盤定義
+            // 学士基盤科目リスト (ユーザー提供CSVより)
+            const FOUNDATION_SUBJECTS = ["21世紀の中国ー現代中国の諸相ー", "事例に学ぶ環境安全衛生と化学物質", "ピア・サポートを学ぶ~支えあいの大学のために", "みんなで創ろう「つくばアクションプロジェクト」", "社会のなかの建築デザイン", "心と体に安全で快適なキャンパスII救命救急処置とファーストエイド", "実践入門!AI・データサイエンス~基礎と展開~", "おもてなし学―グローバルマナーと異文化コミュニケーション―", "森林", "社会問題を見据えた材料開発とその応用", "ダイバーシティ&インクルージョン入門", "人文学の極意と深淵", "卒業生によるオムニバス講座(社会人としていかに生きるか)", "Inclusive Smart Society 概論II", "社会と職業", "比較文化の探求ー名著のすすめー", "キャリアデザイン入門~世界にはばたく未来の自分~", "トップランナーが語る社会課題 - 混沌化する世界と変貌する地方", "アントレプレナーへの誘い", "数学の最前線:未解決の問題への挑戦", "デジタルクリエイティブ基礎", "卒業生による業界探訪", "学校を考える", "工学システムをつくる", "現代物理学入門", "Inclusive Smart Society 概論I", "自然保護学入門", "現代物理と先端工学", "デジタルクリエイティブ(動画)", "セルフマネジメント・ケア", "科学的根拠にもとづいた最新の健康教育", "スポーツ芸術表現学", "COOL型未来開拓科目", "国際学を学ぶIII", "心と体に安全で快適なキャンパスI-こころのヘルスリテラシー講座-", "筑波大学特別講義―大学と学問―", "Inclusive Smart Society PBL", "世界のTSUKUBAで学ぶ", "学問探究チュートリアル", "デジタルクリエイティブ(デザイン)", "健康と社会"];
+
+            // 共通科目：必修系キーワード
+            const COMMON_COMPULSORY_KEYWORDS = ["ファーストイヤーセミナー", "学問への誘い", "体育", "English"];
+            // 情報（厳密一致または前方一致）
+            const INFO_KEYWORDS = ["情報リテラシー", "データサイエンス"];
+
+            // 共通科目：選択系（語学・芸術等）
+            const COMMON_ELECTIVE_KEYWORDS = ["ドイツ語", "フランス語", "中国語", "ロシア語", "スペイン語", "韓国語", "国語", "芸術"];
+            // 第二外国語コード (32-36)
+            const SECOND_LANG_PREFIXES = ['32', '33', '34', '35', '36'];
+
+            // 内訳用コンテナ
+            const breakdown = {
+                specialized: [],
+                basic: [],
+                common: []
+            };
+
+            // コース走査と分類
+            courses.forEach(c => {
+                // 履修中は合計単位に含めない
+                if (c.grade !== '履修中') {
+                    totalCredits += c.credit;
+                }
+
+                let categoryLabel = '';
+
+                // 1. 必修科目判定 (完全一致 または 類似名)
+                let isCompulsory = false;
+
+                // 専門
+                const sIdx = missingSpecialized.findIndex(req => c.name.includes(req)); // 部分一致許容
+                if (sIdx !== -1) {
+                    // 履修中の場合、見込みとして扱うため未履修リストから消す
+                    missingSpecialized.splice(sIdx, 1);
+                    isCompulsory = true;
+                }
+
+                // 専門基礎
+                const bIdx = missingBasic.findIndex(req => {
+                    if (!c.name.includes(req)) return false;
+                    if (req === '力学A' && c.name.includes('解析力学')) return false;
+                    return true;
+                });
+                if (bIdx !== -1) {
+                    missingBasic.splice(bIdx, 1);
+                    isCompulsory = true;
+                }
+
+                // 卒研要件 (専攻実験A/B)
+                if (c.name.includes("電子・量子工学専攻実験A")) researchReq.expA = true;
+                if (c.name.includes("電子・量子工学専攻実験B")) researchReq.expB = true;
+
+                if (isCompulsory) {
+                    categoryLabel = '必修科目';
+                    if (c.grade !== '履修中') {
+                        buckets['COMPULSORY'].credits += c.credit;
+                        takenCompulsoryCredits += c.credit;
+                    }
+                    buckets['COMPULSORY'].raw.push(c);
+
+                    // Breakdown check: Specialized or Basic?
+                    const isSp = SPECIALIZED_REQUIRED.some(req => c.name.includes(req));
+                    if (isSp) {
+                        breakdown.specialized.push(c);
+                    } else {
+                        breakdown.basic.push(c);
+                    }
+
+                } else {
+                    // 2. 選択科目判定 (Department Electives FIRST)
+                    let targetBucket = null;
+
+                    // Specific check for '応用理工学情報処理' -> FF15 (User request)
+                    if (c.name.includes("応用理工学情報処理")) {
+                        targetBucket = 'FF15';
+                    }
+                    // Check codes
+                    else if (c.code.startsWith('FF35')) targetBucket = 'FF35';
+                    else if (c.code.startsWith('FF16') || c.code.startsWith('FF36')) targetBucket = 'FF16_36';
+                    else if (c.code.startsWith('FF15')) targetBucket = 'FF15';
+                    else if (
+                        c.name.includes("インターンシップ") ||
+                        c.name.includes("応用理工学特別実習") ||
+                        c.name.includes("電子・量子工学特論") ||
+                        c.code.startsWith("FA00")
+                    ) targetBucket = 'SPECIFIC';
+
+                    // If matches elective...
+                    if (targetBucket) {
+                        // Label setting
+                        if (targetBucket === 'FF35') categoryLabel = '選択: FF35~';
+                        else if (targetBucket === 'FF16_36') categoryLabel = '選択: FF16/36~';
+                        else if (targetBucket === 'FF15') categoryLabel = '選択: FF15~';
+                        else if (targetBucket === 'SPECIFIC') categoryLabel = '選択: 実習/特論等';
+
+                        if (c.grade !== '履修中') {
+                            buckets[targetBucket].credits += c.credit;
+                        }
+                        buckets[targetBucket].raw.push(c);
+
+                    } else {
+                        // 3. 共通科目・学士基盤・その他
+
+                        let isCommonCompulsory = false;
+                        let isFoundation = false;
+                        let isCommonElective = false;
+                        let subCategory = "";
+
+
+                        // A. Foundation check (Robust matching)
+                        // Normalize matched name
+                        const normName = c.name.replace(/[ 　]/g, '');
+                        // Check against normalized foundation list
+                        const isFoundationMatch = FOUNDATION_SUBJECTS.some(f => f.replace(/[ 　]/g, '') === normName);
+
+                        if (isFoundationMatch) {
+                            isFoundation = true;
+                            // Target Bucket Foundation
+                            categoryLabel = '学士基盤科目';
+                            if (c.grade !== '履修中') {
+                                buckets['FOUNDATION'].credits += c.credit;
+                            }
+                            buckets['FOUNDATION'].raw.push(c);
+
+                        } else {
+
+                            // B. Common Compulsory check (Strictly required ones: Info, PE, English)
+                            if (COMMON_COMPULSORY_KEYWORDS.some(k => c.name.includes(k))) {
+                                isCommonCompulsory = true;
+                                subCategory = "共通(必修領域)";
+                            } else if (INFO_KEYWORDS.some(k => c.name.includes(k))) {
+                                isCommonCompulsory = true;
+                                subCategory = "共通(情報)";
+                            } else if (c.code.startsWith('31')) { // English code
+                                isCommonCompulsory = true;
+                                subCategory = "共通(英語)";
+                            }
+
+                            if (isCommonCompulsory) {
+                                categoryLabel = subCategory || '共通科目(必修残り)';
+                                if (c.grade !== '履修中') {
+                                    buckets['COMMON'].credits += c.credit;
+                                    takenCompulsoryCredits += c.credit; // Compulsory count
+                                }
+                                buckets['COMMON'].raw.push(c);
+                                breakdown.common.push(c);
+
+                            } else {
+                                // C. Common Elective check (Languages, Arts)
+                                if (COMMON_ELECTIVE_KEYWORDS.some(k => c.name.includes(k)) ||
+                                    SECOND_LANG_PREFIXES.some(p => c.code.startsWith(p))) {
+                                    isCommonElective = true;
+                                    subCategory = "共通(選択:語学・芸術)";
+                                }
+
+                                // Strict Other Dept check logic requested by User:
+                                // "Must be English English Number Number... to be Other Dept" (e.g. AA12345)
+                                const isOtherDeptPattern = /^[A-Za-z]{2}\d+/.test(c.code);
+
+                                // User specified exception: "数学概論", "物理学概論" are Other Dept.
+                                const OTHER_KEYWORDS = ["数学概論", "物理学概論"];
+                                const isOtherKeyword = OTHER_KEYWORDS.some(k => c.name.includes(k));
+
+                                if (isCommonElective) {
+                                    // Target Bucket Common Elective
+                                    categoryLabel = '共通科目(選択)';
+                                    if (c.grade !== '履修中') {
+                                        buckets['COMMON_ELECTIVE'].credits += c.credit;
+                                    }
+                                    buckets['COMMON_ELECTIVE'].raw.push(c);
+
+                                } else if (isOtherDeptPattern || isOtherKeyword) {
+                                    // 4. その他 (Other Dept)
+                                    categoryLabel = 'その他(他学群等)';
+                                    targetBucket = 'OTHER';
+                                    if (c.grade !== '履修中') {
+                                        buckets[targetBucket].credits += c.credit;
+                                    }
+                                    buckets[targetBucket].raw.push(c);
+                                } else {
+                                    // 5. Still undefined -> Treat as Common Elective (Misc)?
+                                    // For now, let's put it in COMMON_ELECTIVE as a catch-all for non-compulsory common-like subjects?
+                                    // Or 'OTHER'?
+                                    // Previously it went to 'COMMON' (Compulsory).
+                                    // But if it's not strictly compulsory (English/PE), it's likely elective.
+                                    // Let's bias towards Common Elective if it looks like a Common Subject code (11..., 12...) or similar.
+                                    // Default to Common Elective.
+                                    categoryLabel = '共通科目(未分類)';
+                                    if (c.grade !== '履修中') {
+                                        buckets['COMMON_ELECTIVE'].credits += c.credit;
+                                    }
+                                    buckets['COMMON_ELECTIVE'].raw.push(c);
+                                }
+                            }
+                        }
+                    }
+                }
+                c.categoryLabel = categoryLabel; // 表示用にプロパティ追加
+            });
+
+            // 卒研着手要件判定
+            const rules = {
+                total95: (totalCredits >= 95),
+                startResearch: (totalCredits >= 95 && researchReq.expA && researchReq.expB)
+            };
+
+            // 必修不足リスト作成
+            const missingList = [...missingSpecialized, ...missingBasic];
+
+            // 選択科目詳細
+            const electives = REQ_RULES.map(rule => {
+                const taken = buckets[rule.id].credits;
+                return {
+                    ...rule,
+                    taken: taken,
+                    ok: taken >= rule.min,
+                    raw: buckets[rule.id].raw
+                };
+            });
+
+            // 総合判定
+            const compulsoryOk = (takenCompulsoryCredits >= 66);
+            const electivesOk = electives.every(e => e.ok);
+
+            const overallPass = (totalCredits >= 124) && compulsoryOk && electivesOk && (missingList.length === 0);
+
+            // A評価以上の割合算出
+            // 対象: A+, A
+            // 分母: A+, A, B, C のみ (P, D, 履修中, 認定, 合 は除外)
+            let aCredits = 0;
+            let validTotalForRatio = 0;
+            // 評価対象とするグレード
+            const GRADE_TARGETS = ['A+', 'A', 'B', 'C'];
+
+            courses.forEach(c => {
+                if (GRADE_TARGETS.includes(c.grade)) {
+                    validTotalForRatio += c.credit;
+                    if (c.grade === 'A+' || c.grade === 'A') {
+                        aCredits += c.credit;
+                    }
+                }
+            });
+            const aRatio = validTotalForRatio > 0 ? (aCredits / validTotalForRatio) * 100 : 0;
+
+            return {
+                totalCredits,
+                aStats: {
+                    aCredits,
+                    ratio: aRatio
+                },
+                researchReq: { ...researchReq, ...rules },
+                compulsory: {
+                    credits: takenCompulsoryCredits,
+                    req: 66,
+                    missing: missingList,
+                    bucket: buckets['COMPULSORY'].raw,
+                    breakdown: breakdown // 内訳を渡す
+                },
+                electives,
+                overallPass,
+                allCourses: courses
+            };
+        }
+
+        function renderResult(res) {
+            document.getElementById('resultArea').style.display = 'block';
+
+            // 1. 総合判定Status
+            const statusDiv = document.getElementById('overallStatus');
+            if (res.overallPass) {
+                statusDiv.innerHTML = '<span class="status-badge status-pass" style="font-size:1.5rem">卒業要件 充足 🎉</span>';
+            } else {
+                statusDiv.innerHTML = '<span class="status-badge status-fail" style="font-size:1.5rem">卒業要件 未充足</span>';
+            }
+
+            // 2. 卒研要件
+            const rBody = document.querySelector('#researchTable tbody');
+            rBody.innerHTML = `
+            <tr>
+                <td>総単位数 95単位以上</td>
+                <td>${res.totalCredits.toFixed(1)}単位</td>
+                <td><span class="${res.researchReq.total95 ? 'status-pass' : 'status-fail'} status-badge">${res.researchReq.total95 ? 'OK' : 'NG'}</span></td>
+            </tr>
+            <tr>
+                <td>電子・量子工学専攻実験A, B</td>
+                <td>${(res.researchReq.expA && res.researchReq.expB) ? '履修済' : '未履修'}</td>
+                <td><span class="${(res.researchReq.expA && res.researchReq.expB) ? 'status-pass' : 'status-fail'} status-badge">${(res.researchReq.expA && res.researchReq.expB) ? 'OK' : 'NG'}</span></td>
+            </tr>
+        `;
+
+            // 3. 単位内訳
+            const cBody = document.getElementById('creditsBody');
+            let html = '';
+
+            // Helper to format course badge
+            const formatBadge = (c) => {
+                const style = c.grade === '履修中'
+                    ? 'background:#fef9c3; color:#854d0e; border:1px solid #fde047;' // Yellow for taking
+                    : 'background:#eff6ff; color:#1e3a8a; border:1px solid #bfdbfe;'; // Blue for passed
+                return `<span style="display:inline-block; padding:2px 6px; border-radius:4px; margin:2px; font-size:0.85em; ${style}">${c.name} (${c.grade})</span>`;
+            };
+
+            // 必修行 (内訳表示)
+            const spSum = res.compulsory.breakdown.specialized.reduce((s, c) => c.grade !== '履修中' ? s + c.credit : s, 0);
+            const baSum = res.compulsory.breakdown.basic.reduce((s, c) => c.grade !== '履修中' ? s + c.credit : s, 0);
+            const coSum = res.compulsory.breakdown.common.reduce((s, c) => c.grade !== '履修中' ? s + c.credit : s, 0);
+
+            const missingTxt = res.compulsory.missing.length > 0
+                ? `<div style="color:var(--error-color); font-weight:bold; margin-bottom:4px;">⚠️ 未履修:</div><ul class="missing-list">${res.compulsory.missing.map(c => `<li>${c}</li>`).join('')}</ul>`
+                : '<span style="color:var(--success-color)">不足なし</span>';
+
+            // 合算リスト
+            const allCompTaken = [
+                ...res.compulsory.breakdown.specialized,
+                ...res.compulsory.breakdown.basic,
+                ...res.compulsory.breakdown.common
+            ];
+            const compTakenHtml = allCompTaken.map(c => formatBadge(c)).join('');
+
+            html += `
+            <tr style="background-color: #f8fafc;">
+                <td><strong>必修科目 (合計)</strong></td>
+                <td>66.0</td>
+                <td><span class="${res.compulsory.credits >= 66 ? 'status-pass' : 'status-fail'} status-badge">${res.compulsory.credits.toFixed(1)}</span></td>
+                <td rowspan="4" style="vertical-align:top; background-color:#fff;">
+                     ${missingTxt}
+                     <details open style="margin-top:8px;">
+                        <summary style="cursor:pointer; font-size:0.9em; color:#2563eb;">取得済み一覧表示</summary>
+                        <div style="margin-top:4px; max-height:200px; overflow-y:auto;">
+                            ${compTakenHtml}
+                        </div>
+                    </details>
+                    <div style="font-size:0.8em; color:#666; margin-top:4px;">※専門(13)+基礎(40)+共通=66以上</div>
+                </td>
+            </tr>
+            <tr style="font-size:0.9em; background-color: #f8fafc;">
+                 <td style="padding-left:1.5rem;">↳ 専門科目</td>
+                 <td>(13)</td>
+                 <td>${spSum.toFixed(1)}</td>
+            </tr>
+            <tr style="font-size:0.9em; background-color: #f8fafc;">
+                 <td style="padding-left:1.5rem;">↳ 専門基礎</td>
+                 <td>(40)</td>
+                 <td>${baSum.toFixed(1)}</td>
+            </tr>
+            <tr style="font-size:0.9em; background-color: #f8fafc; border-bottom:2px solid #e2e8f0;">
+                 <td style="padding-left:1.5rem;">↳ 共通科目等</td>
+                 <td>-</td>
+                 <td>${coSum.toFixed(1)}</td>
+            </tr>
+           `;
+
+            // 選択行
+            res.electives.forEach(e => {
+                const eClass = e.ok ? 'status-pass' : 'status-fail';
+                let msg = e.ok ? '<span style="color:var(--success-color)">OK</span>' : `<span style="color:var(--error-color)">あと ${(e.min - e.taken).toFixed(1)} 単位不足</span>`;
+
+                // 取得済みリスト生成
+                const takenHtml = e.raw.length > 0
+                    ? e.raw.map(c => formatBadge(c)).join('')
+                    : '<span style="color:#94a3b8; font-size:0.9em;">(なし)</span>';
+
+                html += `
+                <tr>
+                    <td>${e.label}</td>
+                    <td>${e.min} 〜 ${e.max}</td>
+                    <td><span class="status-badge ${eClass}">${e.taken.toFixed(1)}</span></td>
+                    <td>
+                        ${msg}
+                        <div class="progress-bar-bg"><div class="progress-bar-fill ${e.ok ? 'progress-good' : 'progress-bad'}" style="width: ${Math.min(100, (e.taken / e.min) * 100)}%"></div></div>
+                        <details open style="margin-top:8px;">
+                            <summary style="cursor:pointer; font-size:0.9em; color:#16a34a;">取得済み一覧を表示 (${e.raw.length}件)</summary>
+                            <div style="margin-top:4px; max-height:150px; overflow-y:auto;">
+                                ${takenHtml}
+                            </div>
+                        </details>
+                    </td>
+                </tr>
+            `;
+            });
+
+            // 総計行
+            const totalClass = res.totalCredits >= 124 ? 'status-pass' : 'status-fail';
+
+            // A評価以上の表示
+            const aRatioStr = `${res.aStats.ratio.toFixed(1)}% (${res.aStats.aCredits.toFixed(1)}単位)`;
+
+            html += `
+            <tr style="border-top: 2px solid #cbd5e1; font-weight:bold;">
+                <td>卒業要件 総単位数</td>
+                <td>124.0</td>
+                <td><span class="status-badge ${totalClass}">${res.totalCredits.toFixed(1)}</span></td>
+                <td>
+                    ${res.totalCredits >= 124 ? 'OK' : `あと ${(124 - res.totalCredits).toFixed(1)} 単位不足`}
+                    <div style="margin-top:8px; font-weight:normal; font-size:0.9em; color:#1e40af;">
+                        🏆 A以上: <strong>${aRatioStr}</strong>
+                        <span style="font-size:0.8em; color:#666; margin-left:4px;">(※D評価・履修中を除く)</span>
+                    </div>
+                </td>
+            </tr>
+        `;
+
+            cBody.innerHTML = html;
+
+            // 4. 読み込んだ科目一覧の表示 (カテゴリ別)
+            const listBody = document.getElementById('parsedListBody');
+            let listHtml = '';
+
+            // カテゴリ順序定義
+            const displayOrder = [
+                { key: 'COMPULSORY', label: '① 必修科目' },
+                { key: 'COMMON', label: '② 共通科目等 (必修/選択)' },
+                { key: 'FF35', label: '③ 選択: FF35~' },
+                { key: 'FF16_36', label: '④ 選択: FF16/FF36~' },
+                { key: 'SPECIFIC', label: '⑤ 選択: 実習/特論等' },
+                { key: 'FF15', label: '⑥ 選択: FF15~' },
+                { key: 'OTHER', label: '⑦ その他/他学群' }
+            ];
+
+            // Group by Category Label from allCourses
+            const groups = {};
+            // Init groups
+            displayOrder.forEach(d => groups[d.label] = []);
+
+            if (res.allCourses) {
+                res.allCourses.forEach(c => {
+                    const label = c.categoryLabel || 'その他';
+                    let targetLabel = '⑦ その他/他学群'; // Default
+                    if (label === '必修科目') targetLabel = '① 必修科目';
+                    else if (label === '共通科目(必修残り/選択)') targetLabel = '② 共通科目等 (必修/選択)';
+                    else if (label === '選択: FF35~') targetLabel = '③ 選択: FF35~';
+                    else if (label === '選択: FF16/36~') targetLabel = '④ 選択: FF16/FF36~';
+                    else if (label === '選択: 実習/特論等') targetLabel = '⑤ 選択: 実習/特論等';
+                    else if (label === '選択: FF15~') targetLabel = '⑥ 選択: FF15~';
+
+                    if (!groups[targetLabel]) groups[targetLabel] = [];
+                    groups[targetLabel].push(c);
+                });
+            }
+
+            // Render
+            const orderedLabels = displayOrder.map(d => d.label);
+
+            orderedLabels.forEach(label => {
+                const courses = groups[label];
+                if (courses && courses.length > 0) {
+                    listHtml += `
+                        <tr style="background-color: #f1f5f9; font-weight: bold;">
+                            <td colspan="4">${label} (${courses.length}件, 計${courses.reduce((sum, c) => (c.grade !== '履修中' ? sum + c.credit : sum), 0).toFixed(1)}単位)</td>
+                        </tr>
+                    `;
+                    courses.forEach(c => {
+                        listHtml += `
+                            <tr>
+                                <td style="padding-left: 1.5rem;">${c.code || '-'}</td>
+                                <td>${c.name}</td>
+                                <td>${c.credit}</td>
+                                <td><span style="font-size:0.8em; color:#666;">${c.grade || '合'}</span></td>
+                            </tr>
+                        `;
+                    });
+                }
+            });
+
+            // Display any 'unknown' categories if they exist (though logic tries to put everything in groups)
+            Object.keys(groups).forEach(key => {
+                if (!orderedLabels.includes(key) && groups[key].length > 0) {
+                    listHtml += `
+                        <tr style="background-color: #f1f5f9; font-weight: bold;">
+                            <td colspan="4">${key}</td>
+                        </tr>
+                    `;
+                    groups[key].forEach(c => {
+                        listHtml += `
+                            <tr>
+                                <td style="padding-left: 1.5rem;">${c.code || '-'}</td>
+                                <td>${c.name}</td>
+                                <td>${c.credit}</td>
+                                <td><span style="font-size:0.8em; color:#666;">${c.grade || '合'}</span></td>
+                            </tr>
+                        `;
+                    });
+                }
+            });
+
+            listBody.innerHTML = listHtml;
+        }
+    </script>
+</body>
+
+</html>
